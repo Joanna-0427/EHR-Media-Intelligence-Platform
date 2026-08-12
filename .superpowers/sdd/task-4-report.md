@@ -147,3 +147,22 @@ Complete.
 
 - `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py -v` — 12 passed.
 - IDE diagnostics: no linter errors in the changed Python files.
+
+## Important Finding Fix: Indexed Metadata Fingerprint
+
+- `sync_embeddings()` record fingerprints now include `date`, `resource_kind`,
+  `title`, `text`, `patient_name`, `mrn`, and `patient_id` so searchable/display
+  metadata changes trigger delete+upsert even when the embedded document text is
+  unchanged.
+- Summary fingerprints now also include `patient_name`, `mrn`, and `patient_id`
+  so patient identity corrections re-index the summary metadata.
+- Regression: `test_sync_embeddings_reindexes_when_resource_kind_changes` indexes
+  a record as `document`, re-syncs with the same title/text/date as
+  `diagnostic_report`, and verifies Chroma metadata `resource_type` updates and
+  resource-type search filters reflect the change.
+
+### Verification
+
+- TDD red: regression failed before fingerprint included `resource_kind`.
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py -v` — 13 passed.
+- IDE diagnostics: no linter errors in the changed Python files.
