@@ -126,6 +126,46 @@ def test_ingestion_deduplicates_mrnless_alias_record(tmp_path, store):
     assert result.records[0].mrn == "MRN001"
 
 
+def test_ingestion_quarantines_record_with_empty_title_and_text(tmp_path, store):
+    json_path = tmp_path / "ehr.json"
+    json_path.write_text(
+        json.dumps(
+            {
+                "patients": [
+                    {
+                        "patient_id": "p1",
+                        "mrn": "MRN001",
+                        "name": "Jane Doe",
+                        "dob": "1990-01-01",
+                        "gender": "female",
+                    },
+                ],
+                "records": [
+                    {
+                        "record_id": "r1",
+                        "patient_id": "p1",
+                        "mrn": "MRN001",
+                        "type": "note",
+                        "date": "2024-01-01",
+                        "title": "  ",
+                        "text": "",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "ehr.csv"
+    csv_path.write_text(
+        "patient_id,mrn,name,dob,gender,record_id,type,date,title,text\n",
+        encoding="utf-8",
+    )
+
+    result = run_ingestion(json_path, csv_path, store)
+
+    assert result.records == []
+
+
 def test_ingestion_replaces_conflicting_alias_mrn_with_survivor_mrn(
     tmp_path, store
 ):

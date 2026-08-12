@@ -84,10 +84,32 @@ def test_frontend_mounted_at_root(tmp_path):
     assert r.status_code == 200
 
 
-def test_module_exposes_uvicorn_app():
+def test_importing_app_module_does_not_touch_real_store_or_chroma_paths():
+    """Importing the module (as pytest collection and every other test does)
+    must be a pure side-effect-free operation - no real data/store or
+    data/chroma writes until something actually asks for the app."""
+    import sys
+
+    sys.modules.pop("backend.api.app", None)
     from backend.api import app as app_module
 
+    assert app_module._default_app is None
+
+
+def test_module_exposes_uvicorn_app(tmp_path, monkeypatch):
+    """``uvicorn backend.api.app:app`` resolves ``app`` via module
+    ``__getattr__``, built lazily on first access rather than at import time.
+    Point the default settings at tmp_path so this test - the one place that
+    actually accesses the lazily-built default app - never touches the real
+    data/store or data/chroma paths."""
+    monkeypatch.setenv("STORE_PATH", str(tmp_path / "default-store" / "ehr.db"))
+    monkeypatch.setenv("CHROMA_DIR", str(tmp_path / "default-chroma"))
+
+    from backend.api import app as app_module
+
+    app_module._default_app = None
     assert isinstance(app_module.app, FastAPI)
+    assert isinstance(app_module.get_application(), FastAPI)
 
 
 def test_frontend_result_and_dialog_keyboard_contracts():

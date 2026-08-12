@@ -72,6 +72,12 @@ def _clean_record(
         _quarantine(store, "unparseable_record_date", source_format, row)
         return None
 
+    title = str(row.get("title") or "").strip()
+    text = str(row.get("text") or "").strip()
+    if not title and not text:
+        _quarantine(store, "empty_clinical_record", source_format, row)
+        return None
+
     try:
         return ClinicalRecord(
             record_id=str(row.get("record_id") or "").strip(),
@@ -79,8 +85,8 @@ def _clean_record(
             mrn=mrn,
             resource_kind=map_resource_kind(row.get("type")),
             date=date,
-            title=str(row.get("title") or "").strip(),
-            text=str(row.get("text") or "").strip(),
+            title=title,
+            text=text,
         )
     except ValidationError:
         _quarantine(store, "invalid_clinical_record", source_format, row)

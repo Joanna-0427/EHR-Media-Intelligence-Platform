@@ -1,4 +1,10 @@
-"""FastAPI application: pipeline trigger, semantic search, patient detail."""
+"""FastAPI application: pipeline trigger, semantic search, patient detail.
+
+Importing this module must never touch disk (no real ``data/store`` or
+``data/chroma`` writes). The module-level ``app`` used by
+``uvicorn backend.api.app:app`` is therefore built lazily on first access via
+module ``__getattr__`` (PEP 562) instead of at import time.
+"""
 
 import json
 from pathlib import Path
@@ -12,26 +18,6 @@ from backend.config import Settings
 from backend.db.store import SQLiteStore
 from backend.search.index import ChromaIndex
 from backend.search.service import SearchRequest, search
-
-FRONTEND_PLACEHOLDER = """<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <title>EHR Media Intelligence</title>
-  </head>
-  <body>
-    <h1>EHR Media Intelligence</h1>
-    <p>Frontend UI is not built yet. See Task 5.</p>
-  </body>
-</html>
-"""
-
-
-def _ensure_frontend_dir(frontend_dir: Path) -> None:
-    frontend_dir.mkdir(parents=True, exist_ok=True)
-    index_path = frontend_dir / "index.html"
-    if not index_path.exists():
-        index_path.write_text(FRONTEND_PLACEHOLDER, encoding="utf-8")
 
 
 def create_app(
@@ -105,10 +91,30 @@ def create_app(
         }
 
     frontend_dir = settings.project_root / "frontend"
-    _ensure_frontend_dir(frontend_dir)
     app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
 
     return app
 
 
-app = create_app()
+_default_app: FastAPI | None = None
+
+
+def get_application() -> FastAPI:
+    """Return the process-wide default app, building it on first call.
+
+    This is what ``uvicorn backend.api.app:app`` resolves to via module
+    ``__getattr__`` below; it uses real ``data/store``/``data/chroma`` paths
+    from ``Settings()``, so it must only ever be constructed when something
+    actually needs to serve traffic - never as a side effect of importing
+    this module (e.g. during test collection).
+    """
+    global _default_app
+    if _default_app is None:
+        _default_app = create_app()
+    return _default_app
+
+
+def __getattr__(name: str) -> FastAPI:
+    if name == "app":
+        return get_application()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -136,6 +136,53 @@ def test_pipeline_persists_bundle_and_writes_report(store, tmp_path):
     assert "p1: valid" in report_path.read_text()
 
 
+def test_pipeline_isolates_per_patient_mapping_failure(store, tmp_path, monkeypatch):
+    from backend.fhir import pipeline
+
+    other_patient = PatientDemographics(
+        patient_id="p2", mrn="MRN200", name="Sam Lee", dob="1990-01-01", gender="female"
+    )
+    other_records = [
+        ClinicalRecord(
+            record_id="d2",
+            patient_id="p2",
+            resource_kind="document",
+            date="2024-03-01",
+            title="ED Note",
+            text="Chief concern: chest pain",
+        )
+    ]
+
+    original_build = pipeline.build_patient_bundle
+
+    def flaky_build(patient, records):
+        if patient.patient_id == "p1":
+            raise ValueError("boom: malformed record")
+        return original_build(patient, records)
+
+    monkeypatch.setattr(pipeline, "build_patient_bundle", flaky_build)
+
+    cleaning = CleaningResult(
+        patients=[_patient(), other_patient],
+        records=_records() + other_records,
+    )
+
+    reports = run_fhir_pipeline(cleaning, store, report_path=tmp_path / "report.txt")
+
+    reports_by_patient = {report.patient_id: report for report in reports}
+    assert reports_by_patient["p1"].valid is False
+    assert "boom" in reports_by_patient["p1"].errors[0]
+    assert reports_by_patient["p2"].valid is True
+
+    persisted_p1 = store.get_bundle("p1")
+    assert persisted_p1 is not None
+    assert persisted_p1["valid"] is False
+    persisted_p2 = store.get_bundle("p2")
+    assert persisted_p2 is not None
+    assert persisted_p2["valid"] is True
+    assert store.list_valid_patient_ids() == ["p2"]
+
+
 def test_pipeline_persists_invalid_bundle_but_excludes_from_valid_ids(
     store, tmp_path, monkeypatch
 ):

@@ -50,7 +50,7 @@ def summarize_patient(
         summary_text = MockProvider().summarize(context)
 
     summary = ClinicalSummary(
-        summary_text=" ".join(summary_text.split()[:200]),
+        summary_text=_truncate_words_preserving_newlines(summary_text, 200),
         confidence=_confidence(len(records)),
         disclaimer=DISCLAIMER,
         source=source,
@@ -59,6 +59,30 @@ def summarize_patient(
     )
     store.upsert_summary(summary.model_dump())
     return summary
+
+
+def _truncate_words_preserving_newlines(text: str, max_words: int) -> str:
+    """Cap ``text`` at ``max_words`` words without collapsing its line structure.
+
+    A naive ``" ".join(text.split()[:max_words])`` flattens every newline to a
+    single space, which destroys the four-section heading layout the mock/Claude
+    providers produce. This truncates word-by-word, line-by-line instead, so
+    sections after the cut point are dropped wholesale and the last surviving
+    line keeps only as many words as remain in the budget.
+    """
+    remaining = max_words
+    kept_lines: list[str] = []
+    for line in text.split("\n"):
+        if remaining <= 0:
+            break
+        words = line.split()
+        if len(words) <= remaining:
+            kept_lines.append(line)
+            remaining -= len(words)
+        else:
+            kept_lines.append(" ".join(words[:remaining]))
+            remaining = 0
+    return "\n".join(kept_lines)
 
 
 def _confidence(record_count: int) -> Literal["high", "medium", "low"]:

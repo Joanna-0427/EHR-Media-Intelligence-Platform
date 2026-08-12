@@ -5,8 +5,17 @@ DISCLAIMER = (
 )
 
 SYSTEM_PROMPT = """Summarize the supplied clinical records in no more than 200 words.
-Prioritize the chief concern, diagnoses, relevant media findings, and anomalies.
-Use only facts in the records, make uncertainty explicit, and do not give medical advice."""
+Synthesize across ALL supplied records into exactly four sections, in this order,
+each starting on its own line with the heading text followed by a colon:
+
+Chief Concern: <one or two sentences>
+Key Diagnoses: <one or two sentences, or "None identified from supplied records.">
+Recent Media Records: <one or two sentences about imaging/labs, or "None identified from supplied records.">
+Flagged Anomalies: <one or two sentences, or "None identified from supplied records.">
+
+Use only facts in the records, make uncertainty explicit, and do not give medical
+advice. Never quote or reproduce the raw "Date:"/"Kind:"/"Title:"/"Text:" record
+scaffolding verbatim; write natural clinical prose instead."""
 
 
 def build_context(records: list[ClinicalRecord]) -> str:
