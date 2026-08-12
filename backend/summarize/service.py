@@ -9,6 +9,13 @@ from backend.summarize.hashing import patient_content_hash
 from backend.summarize.prompts import DISCLAIMER, build_context
 from backend.summarize.providers import ClaudeProvider, MockProvider
 
+_REQUIRED_SECTION_LABELS = (
+    "Chief Concern:",
+    "Key Diagnoses:",
+    "Recent Media Records:",
+    "Flagged Anomalies:",
+)
+
 
 class ClinicalSummary(BaseModel):
     summary_text: str
@@ -66,10 +73,64 @@ def _truncate_words_preserving_newlines(text: str, max_words: int) -> str:
 
     A naive ``" ".join(text.split()[:max_words])`` flattens every newline to a
     single space, which destroys the four-section heading layout the mock/Claude
-    providers produce. This truncates word-by-word, line-by-line instead, so
-    sections after the cut point are dropped wholesale and the last surviving
-    line keeps only as many words as remain in the budget.
+    providers produce. When all four required section headings are present, body
+    text is trimmed from the longest sections first so every heading survives.
+    Otherwise this falls back to line-by-line truncation.
     """
+    sections = _parse_required_sections(text)
+    if sections is not None:
+        return _truncate_required_sections(sections, max_words)
+    return _truncate_lines_preserving_newlines(text, max_words)
+
+
+def _parse_required_sections(
+    text: str,
+) -> list[tuple[str, list[str]]] | None:
+    sections: list[tuple[str, list[str]]] = []
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if not stripped:
+            continue
+        for label in _REQUIRED_SECTION_LABELS:
+            if stripped.startswith(label):
+                body = stripped[len(label) :].strip()
+                sections.append((label, body.split()))
+                break
+        else:
+            return None
+    if len(sections) != len(_REQUIRED_SECTION_LABELS):
+        return None
+    if [label for label, _ in sections] != list(_REQUIRED_SECTION_LABELS):
+        return None
+    return sections
+
+
+def _truncate_required_sections(
+    sections: list[tuple[str, list[str]]],
+    max_words: int,
+) -> str:
+    labels = [label for label, _ in sections]
+    bodies = [list(body) for _, body in sections]
+
+    def word_count() -> int:
+        return sum(len(label.split()) + len(body) for label, body in zip(labels, bodies))
+
+    while word_count() > max_words:
+        trim_index = max(range(len(bodies)), key=lambda index: len(bodies[index]))
+        if not bodies[trim_index]:
+            break
+        bodies[trim_index].pop()
+
+    lines: list[str] = []
+    for label, body in zip(labels, bodies):
+        if body:
+            lines.append(f"{label} {' '.join(body)}")
+        else:
+            lines.append(label)
+    return "\n".join(lines)
+
+
+def _truncate_lines_preserving_newlines(text: str, max_words: int) -> str:
     remaining = max_words
     kept_lines: list[str] = []
     for line in text.split("\n"):

@@ -170,18 +170,81 @@ def test_claude_summary_word_cap_preserves_section_newlines(store, monkeypatch):
     assert len(summary.summary_text.split()) <= 200
     # Newlines between sections must survive truncation instead of being
     # collapsed into a single space-joined line.
-    assert summary.summary_text.count("\n") >= 2
+    assert summary.summary_text.count("\n") == 3
     assert summary.summary_text.startswith("Chief Concern:")
+    assert "Key Diagnoses:" in summary.summary_text
+    assert "Recent Media Records:" in summary.summary_text
+    assert "Flagged Anomalies:" in summary.summary_text
+
+
+def test_word_cap_preserves_all_four_headings_when_sections_are_very_long(
+    store, monkeypatch
+):
+    from backend.summarize import service
+
+    sections = "\n".join(
+        [
+            "Chief Concern: " + " ".join(f"concern{i}" for i in range(120)),
+            "Key Diagnoses: " + " ".join(f"diagnosis{i}" for i in range(120)),
+            "Recent Media Records: " + " ".join(f"media{i}" for i in range(120)),
+            "Flagged Anomalies: " + " ".join(f"anomaly{i}" for i in range(120)),
+        ]
+    )
+
+    class LongSummaryProvider:
+        def __init__(self, api_key, model):
+            pass
+
+        def summarize(self, context):
+            return sections
+
+    monkeypatch.setattr(service, "ClaudeProvider", LongSummaryProvider)
+
+    summary = summarize_patient(
+        "p1",
+        [_record()],
+        store,
+        Settings(anthropic_api_key="test-key"),
+    )
+
+    assert len(summary.summary_text.split()) <= 200
+    assert summary.summary_text.startswith("Chief Concern:")
+    assert "Key Diagnoses:" in summary.summary_text
+    assert "Recent Media Records:" in summary.summary_text
+    assert "Flagged Anomalies:" in summary.summary_text
+    assert summary.summary_text.count("\n") == 3
 
 
 def test_truncate_words_preserving_newlines_drops_trailing_sections():
-    from backend.summarize.service import _truncate_words_preserving_newlines
+    from backend.summarize.service import _truncate_lines_preserving_newlines
 
     text = "one two three\nfour five six\nseven eight nine"
 
-    assert _truncate_words_preserving_newlines(text, 4) == "one two three\nfour"
-    assert _truncate_words_preserving_newlines(text, 9) == text
-    assert _truncate_words_preserving_newlines(text, 100) == text
+    assert _truncate_lines_preserving_newlines(text, 4) == "one two three\nfour"
+    assert _truncate_lines_preserving_newlines(text, 9) == text
+    assert _truncate_lines_preserving_newlines(text, 100) == text
+
+
+def test_truncate_required_sections_preserves_all_headings():
+    from backend.summarize.service import _truncate_words_preserving_newlines
+
+    text = "\n".join(
+        [
+            "Chief Concern: " + " ".join(f"a{i}" for i in range(100)),
+            "Key Diagnoses: " + " ".join(f"b{i}" for i in range(100)),
+            "Recent Media Records: " + " ".join(f"c{i}" for i in range(100)),
+            "Flagged Anomalies: " + " ".join(f"d{i}" for i in range(100)),
+        ]
+    )
+
+    truncated = _truncate_words_preserving_newlines(text, 200)
+
+    assert len(truncated.split()) <= 200
+    assert truncated.startswith("Chief Concern:")
+    assert "Key Diagnoses:" in truncated
+    assert "Recent Media Records:" in truncated
+    assert "Flagged Anomalies:" in truncated
+    assert truncated.count("\n") == 3
 
 
 def test_mock_provider_produces_all_four_required_sections():
