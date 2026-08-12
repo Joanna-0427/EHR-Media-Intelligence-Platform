@@ -59,6 +59,7 @@ tests/                 pytest
 3. Deduplicate by `(mrn or patient_id, date, content hash of title+text)`
 4. Resolve conflicting patient identifiers for the same name + DOB (prefer non-empty MRN; always audit)
 5. Missing non-critical fields: fill with explicit defaults or `unknown` where FHIR requires a value; quarantine rows that cannot be mapped
+6. Quarantined rows are persisted to a SQLite `quarantine` table (and optionally mirrored to `data/processed/quarantine.jsonl`) with `reason`, `source_format`, `raw_payload`, and timestamp — retrievable for debugging, not indexed for search
 
 **Output:** validated intermediate representation + per-record audit log.
 
@@ -102,19 +103,28 @@ tests/                 pytest
 
 **Metadata per embedding:** `patient_id`, `mrn`, `patient_name`, `record_date`, `resource_type`, `record_id`, `summary_snippet`.
 
-**API:** `POST /search`
-- Body: `{ "query": "<free text>" }`
-- Query params: `resource_type` (optional), `date_from`, `date_to` (optional ISO dates)
+**API:** `POST /search` — all parameters in the request body (no query-string filters):
+```json
+{
+  "query": "chest pain",
+  "resource_type": "diagnostic_report",
+  "date_from": "2026-01-01",
+  "date_to": "2026-06-01"
+}
+```
+- `resource_type`, `date_from`, and `date_to` are optional
 - Response: top 5 matches with relevance scores and display fields
-- Empty query → HTTP 400
+- Empty or missing `query` → HTTP 400
 - Performance target: under 2 seconds for ~50 records (warm embedding model)
+
+**Re-indexing:** on pipeline re-run, for any `record_id` whose content hash changed (or was removed), delete/replace the corresponding Chroma embeddings before writing new vectors so the index never retains stale text.
 
 ### 5. FastAPI Surface
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `POST` | `/pipeline/run` | Run ingest → FHIR → summarize → index (idempotent enough for demo) |
-| `POST` | `/search` | Semantic search |
+| `POST` | `/pipeline/run` | Run ingest → FHIR → summarize → index. Re-runs are idempotent: cleaning dedupes by content hash, summaries are cache-keyed by `patient_id + content_hash`, and Chroma embeddings for changed/removed `record_id`s are deleted then replaced |
+| `POST` | `/search` | Semantic search (filters in body) |
 | `GET` | `/patients/{patient_id}` | Full AI summary + linked FHIR resource list |
 | `GET` | `/health` | Liveness |
 
@@ -134,7 +144,7 @@ Static frontend served from FastAPI (or mounted `frontend/`).
 
 | Layer | Behavior |
 |-------|----------|
-| Ingestion | Quarantine unrecoverable rows; continue batch; full audit trail |
+| Ingestion | Quarantine unrecoverable rows to SQLite `quarantine` (+ optional `quarantine.jsonl`); continue batch; full audit trail |
 | FHIR | Validation report; invalid bundles not searchable |
 | Summarize | Retry once → mock fallback |
 | Search | 400 on empty query; empty list on no hits |
@@ -146,6 +156,7 @@ Static frontend served from FastAPI (or mounted `frontend/`).
 - FHIR mapping/validation smoke tests on sample cleaned records
 - Summarizer tests against mock provider (no network required)
 - Search filter tests with a small fixture index where practical
+- **Isolation:** tests must use temp-dir fixtures for SQLite and ChromaDB paths — never the real `data/store/` or `data/chroma/` used by local demos
 - All tests runnable via `pytest`
 
 ## Deliverables Alignment
