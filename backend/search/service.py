@@ -92,6 +92,26 @@ def _content_fingerprint(*parts: str) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
 
+def retract_invalid_patient_embeddings(
+    store: IndexedRecordStore,
+    index: ChromaIndex,
+    valid_patient_ids: set[str],
+) -> int:
+    """Remove indexed records and summaries for patients no longer valid."""
+    if valid_patient_ids:
+        stale_ids = index.get_ids(
+            where={"patient_id": {"$nin": sorted(valid_patient_ids)}}
+        )
+    else:
+        stale_ids = index.get_ids()
+
+    if stale_ids:
+        index.delete(stale_ids)
+        for record_id in stale_ids:
+            store.delete_indexed(record_id)
+    return len(stale_ids)
+
+
 def sync_embeddings(
     store: IndexedRecordStore,
     index: ChromaIndex,

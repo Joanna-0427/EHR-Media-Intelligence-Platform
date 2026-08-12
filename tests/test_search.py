@@ -1,5 +1,7 @@
+from backend.db.store import SQLiteStore
 from backend.ingestion.models import ClinicalRecord
 from backend.search.index import ChromaIndex
+from backend.search import service as search_service
 from backend.search.service import SearchRequest, search, sync_embeddings
 
 
@@ -128,6 +130,39 @@ def test_sync_embeddings_removes_deleted_records(chroma_dir):
     existing_ids = idx.get_ids(where={"patient_id": "p1"})
     assert "r2" not in existing_ids
     assert "r1" in existing_ids
+
+
+def test_retracts_embeddings_when_patient_becomes_invalid(tmp_path, chroma_dir):
+    store = SQLiteStore(tmp_path / "store.db")
+    store.init_schema()
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    records = [
+        ClinicalRecord(
+            record_id="r1",
+            patient_id="p1",
+            resource_kind="document",
+            date="2024-01-01",
+            title="Cardiology note",
+            text="Patient has a distinctive mitral valve finding",
+        )
+    ]
+    store.upsert_bundle("p1", "{}", True, "")
+    sync_embeddings(
+        store, idx, "p1", "Alice", "M1", records, "Distinctive mitral valve finding"
+    )
+    assert idx.get_ids(where={"patient_id": "p1"}) == ["r1", "summary:p1"]
+
+    store.upsert_bundle("p1", "{}", False, "invalid bundle")
+    retract = getattr(search_service, "retract_invalid_patient_embeddings", None)
+    assert retract is not None, "invalid-patient retraction helper is missing"
+    retract(store, idx, set(store.list_valid_patient_ids()))
+
+    assert idx.get_ids(where={"patient_id": "p1"}) == []
+    assert store.list_indexed_record_ids() == set()
+    assert all(
+        hit.patient_id != "p1"
+        for hit in search(SearchRequest(query="distinctive mitral valve"), idx)
+    )
 
 
 class _FakeIndexedStore:

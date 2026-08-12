@@ -5,7 +5,7 @@ from backend.db.store import SQLiteStore
 from backend.fhir.pipeline import run_fhir_pipeline
 from backend.ingestion.pipeline import run_ingestion
 from backend.search.index import ChromaIndex
-from backend.search.service import sync_embeddings
+from backend.search.service import retract_invalid_patient_embeddings, sync_embeddings
 from backend.summarize.service import summarize_patient
 
 DEFAULT_JSON_FILENAME = "ehr_export.json"
@@ -29,6 +29,7 @@ def run_full_pipeline(
     report_path = settings.processed_dir / "fhir_validation_report.txt"
     reports = run_fhir_pipeline(cleaning, store, report_path=report_path)
     valid_patient_ids = {report.patient_id for report in reports if report.valid}
+    retract_invalid_patient_embeddings(store, index, valid_patient_ids)
 
     patients_by_id = {patient.patient_id: patient for patient in cleaning.patients}
     records_by_patient: dict[str, list] = {}
