@@ -11,3 +11,7 @@ data/processed/quarantine.jsonl
 .pytest_cache/
 .DS_Store
 *.egg-info/
+
+.superpowers/sdd/
+data/processed/fhir_validation_report.txt
+*.pdf
