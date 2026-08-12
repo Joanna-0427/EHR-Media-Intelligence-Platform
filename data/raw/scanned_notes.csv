@@ -1,0 +1,16 @@
+record_id,patient_id,mrn,name,dob,gender,type,date,title,text
+c001,p100,mrn-100,Alice Chen,1988-07-02,F,note,2024-06-15,Dermatology Note,Dry skin on hands after frequent washing.
+c002,p100,mrn-100,Alice Chen,07/02/1988,F,lab,06/16/2024,Allergy Panel,Environmental allergen sensitivity detected.
+c003,p100,mrn-100,Alice Chen,Jul 2 1988,F,note,July 20 2024,Patient Message,Rash improved with fragrance-free moisturizer.
+c004,p500,MRN-500,Robert Lee,1964-05-30,M,note,2024-01-11,Orthopedic Visit,Right knee pain worsens on stairs.
+c005,p500,MRN-500,Robert Lee,05/30/1964,M,imaging,Jan 12 2024,Knee X-Ray,Mild medial compartment joint space narrowing.
+c006,p500,MRN-500,Robert Lee,May 30 1964,M,note,02/05/2024,Physical Therapy,Started quadriceps strengthening program.
+c007,p500,MRN-500,Robert Lee,1964-05-30,M,note,2024/03/05,Orthopedic Follow-up,Knee pain improved with therapy.
+c008,p500,MRN-500,Robert Lee,1964-05-30,M,lab,March 6 2024,Inflammatory Markers,CRP and ESR within reference range.
+c009,p600,mrn 600,Sam Taylor,2001-09-17,Unk,note,2024-02-01,Behavioral Health Intake,Reports difficulty sleeping during exams.
+c010,p600,mrn 600,Sam Taylor,09/17/2001,Unk,note,Feb 14 2024,Counseling Note,Reviewed sleep hygiene and relaxation practice.
+c011,p600,mrn 600,Sam Taylor,Sep 17 2001,Unk,lab,2024-02-15,Thyroid Panel,TSH within reference range.
+c012,p600,mrn 600,Sam Taylor,2001-09-17,Unk,note,03/14/2024,Counseling Follow-up,Sleep duration improved to seven hours.
+c013,p600,mrn 600,Sam Taylor,2001-09-17,Unk,note,2024-04-18,Wellness Visit,Discussed exercise and balanced meals.
+c014,p500,MRN-500,Robert Lee,1964-05-30,M,note,not-a-date,Unreadable Scan,Handwritten date could not be interpreted.
+c015,,,Unknown Patient,1999-01-01,Other,note,2024-05-01,Loose Page,Record has no patient identifier.

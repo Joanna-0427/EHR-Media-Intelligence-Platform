@@ -1,0 +1,31 @@
+{
+  "patients": [
+    {"patient_id": "p100", "mrn": " mrn-100 ", "name": "Alice Chen", "dob": "07/02/1988", "gender": "F"},
+    {"patient_id": "id-a", "mrn": "MRN-200", "name": "Jane Doe", "dob": "1990-01-01", "gender": "Female"},
+    {"patient_id": "id-b", "mrn": "", "name": "Jane Doe", "dob": "Jan 1 1990", "gender": "F"},
+    {"patient_id": "p300", "mrn": "mrn 300", "name": "John Smith", "dob": "March 9, 1975", "gender": "M"},
+    {"patient_id": "p400", "mrn": "MRN00400", "name": "Maria Garcia", "dob": "1982-11-23", "gender": "Other"}
+  ],
+  "records": [
+    {"record_id": "j001", "patient_id": "p100", "type": "note", "date": "01/05/2024", "title": "Primary Care Visit", "text": "Reports seasonal allergies and mild congestion."},
+    {"record_id": "j002", "patient_id": "p100", "type": "lab", "date": "2024-01-06", "title": "CBC", "text": "White blood cell count within reference range."},
+    {"record_id": "j003", "patient_id": "p100", "type": "note", "date": "Feb 12 2024", "title": "Follow-up", "text": "Congestion improved with antihistamine."},
+    {"record_id": "j004", "patient_id": "p100", "type": "imaging", "date": "2024/03/20", "title": "Chest X-Ray", "text": "No acute cardiopulmonary abnormality."},
+    {"record_id": "j005", "patient_id": "id-a", "type": "note", "date": "Mar 15 2024", "title": "Cardiology Consult", "text": "Intermittent palpitations without syncope."},
+    {"record_id": "j006", "patient_id": "id-b", "type": "lab", "date": "03/16/2024", "title": "Metabolic Panel", "text": "Electrolytes and renal function normal."},
+    {"record_id": "j007", "patient_id": "id-a", "type": "imaging", "date": "2024-03-21", "title": "Echocardiogram", "text": "Normal left ventricular systolic function."},
+    {"record_id": "j008", "patient_id": "id-b", "type": "note", "date": "April 02, 2024", "title": "Telephone Note", "text": "Palpitations less frequent after reducing caffeine."},
+    {"record_id": "j009", "patient_id": "p300", "type": "note", "date": "2023-10-01", "title": "Diabetes Check", "text": "Home glucose readings reviewed."},
+    {"record_id": "j010", "patient_id": "p300", "type": "lab", "date": "10/02/2023", "title": "Hemoglobin A1c", "text": "A1c measured at 7.1 percent."},
+    {"record_id": "j011", "patient_id": "p300", "type": "note", "date": "Jan 8 2024", "title": "Nutrition Visit", "text": "Discussed carbohydrate portions and activity goals."},
+    {"record_id": "j012", "patient_id": "p300", "type": "lab", "date": "2024-04-08", "title": "Hemoglobin A1c", "text": "A1c improved to 6.8 percent."},
+    {"record_id": "j013", "patient_id": "p400", "type": "note", "date": "2024/02/14", "title": "Neurology Visit", "text": "Headaches occur twice monthly with light sensitivity."},
+    {"record_id": "j014", "patient_id": "p400", "type": "imaging", "date": "Feb 20, 2024", "title": "Brain MRI", "text": "No acute intracranial finding."},
+    {"record_id": "j015", "patient_id": "p400", "type": "note", "date": "03-04-2024", "title": "Medication Follow-up", "text": "Headache frequency decreased after preventive therapy."},
+    {"record_id": "j016", "patient_id": "p400", "type": "lab", "date": "2024-03-05", "title": "Liver Panel", "text": "Transaminases within reference range."},
+    {"record_id": "j017", "patient_id": "p100", "type": "note", "date": "2024-05-11", "title": "Urgent Care", "text": "Sore throat for two days without dyspnea."},
+    {"record_id": "j018", "patient_id": "p100", "type": "lab", "date": "May 11 2024", "title": "Rapid Strep", "text": "Group A streptococcus test negative."},
+    {"record_id": "j019", "patient_id": "id-a", "type": "note", "date": "2024-06-09", "title": "Annual Physical", "text": "Preventive care and vaccinations reviewed."},
+    {"record_id": "j020", "patient_id": "p100", "type": "note", "date": "01/05/2024", "title": "Primary Care Visit", "text": "Reports seasonal allergies and mild congestion."}
+  ]
+}
