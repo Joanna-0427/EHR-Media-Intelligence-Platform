@@ -110,3 +110,23 @@ Complete.
 - `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py tests/test_api.py -v`
   — 16 passed.
 - IDE diagnostics: no linter errors in the changed Python files.
+
+## Important Finding Fix: Date Filter Full Collection Fetch
+
+- Date-bounded searches now request `n_results` equal to the full applicable
+  collection size via `ChromaIndex.count(where=...)`, or the count of docs
+  matching `resource_type` when that filter is present, instead of a hard cap
+  of 50. Python date filtering still runs on the full candidate set before
+  returning the top five.
+- `ChromaIndex.count()` accepts an optional `where` clause (uses
+  `get_ids(where=...)` length when filtered, otherwise `collection.count()`).
+- Regressions cover full-collection `n_results` (70-doc fake index),
+  resource-type-scoped counts, and a 60-doc Chroma integration where in-range
+  docs ranked below position 50 still surface after date filtering.
+
+### Verification
+
+- TDD red: date-filter tests failed with the previous 50-candidate cap.
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py tests/test_api.py -v`
+  — 18 passed.
+- IDE diagnostics: no linter errors in the changed Python files.

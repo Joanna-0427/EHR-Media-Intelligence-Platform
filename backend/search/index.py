@@ -70,5 +70,7 @@ class ChromaIndex:
         result = self._collection.get(where=where, include=[])
         return list(result.get("ids") or [])
 
-    def count(self) -> int:
+    def count(self, where: dict[str, Any] | None = None) -> int:
+        if where:
+            return len(self.get_ids(where=where))
         return self._collection.count()

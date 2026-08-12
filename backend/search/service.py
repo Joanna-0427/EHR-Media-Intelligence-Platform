@@ -9,8 +9,6 @@ from backend.ingestion.models import ClinicalRecord
 from backend.search.index import ChromaIndex
 
 MAX_RESULTS = 5
-_DATE_FILTER_OVERFETCH_MULTIPLIER = 10
-_MIN_DATE_FILTER_CANDIDATES = 50
 
 
 class SearchRequest(BaseModel):
@@ -48,17 +46,11 @@ def search(
     where = {"resource_type": req.resource_type} if req.resource_type else None
     needs_date_filter = bool(req.date_from or req.date_to)
     if needs_date_filter:
-        collection_count = index.count()
-        if collection_count == 0:
+        # Dates are filtered after vector search, so fetch the full applicable
+        # collection (or resource_type subset) before taking top-k.
+        fetch_n = index.count(where=where)
+        if fetch_n == 0:
             return []
-        # Dates are filtered after vector search, so overfetch before taking top-k.
-        fetch_n = min(
-            collection_count,
-            max(
-                _MIN_DATE_FILTER_CANDIDATES,
-                max_results * _DATE_FILTER_OVERFETCH_MULTIPLIER,
-            ),
-        )
     else:
         fetch_n = max_results
 

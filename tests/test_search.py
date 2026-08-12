@@ -68,13 +68,66 @@ def test_search_filters_by_date_range(chroma_dir):
     assert all(h.record_id != "r1" for h in hits)
 
 
-def test_search_date_filter_uses_larger_candidate_pool():
-    index = _FakeSearchIndex()
+def test_search_date_filter_requests_full_collection_size():
+    index = _FakeSearchIndex(collection_size=70, in_range_from=65)
 
     hits = search(SearchRequest(query="chest pain", date_from="2024-01-01"), index)
 
-    assert index.requested_n == 50
-    assert [hit.record_id for hit in hits] == ["r40", "r41", "r42", "r43", "r44"]
+    assert index.requested_n == 70
+    assert [hit.record_id for hit in hits] == ["r65", "r66", "r67", "r68", "r69"]
+
+
+def test_search_date_filter_with_resource_type_uses_filtered_count():
+    index = _FakeSearchIndex(collection_size=70, in_range_from=65)
+
+    search(
+        SearchRequest(
+            query="chest pain",
+            resource_type="diagnostic_report",
+            date_from="2024-01-01",
+        ),
+        index,
+    )
+
+    assert index.requested_where == {"resource_type": "diagnostic_report"}
+    assert index.requested_n == 12
+
+
+def test_search_date_filter_fetches_beyond_fifty_for_low_ranked_in_range_doc(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    n_docs = 60
+    ids = [str(i) for i in range(n_docs)]
+    documents = []
+    metadatas = []
+    for i in range(n_docs):
+        if i < 55:
+            documents.append(f"Unrelated administrative paperwork form {i}")
+            record_date = "2023-01-01"
+        else:
+            documents.append(f"Chest pain evaluation note {i}")
+            record_date = "2024-06-01"
+        metadatas.append(
+            {
+                "patient_id": f"p{i}",
+                "mrn": f"M{i}",
+                "patient_name": f"Patient {i}",
+                "record_date": record_date,
+                "resource_type": "document",
+                "record_id": f"r{i}",
+                "summary_snippet": "note",
+            }
+        )
+    idx.upsert(ids=ids, documents=documents, metadatas=metadatas)
+
+    hits = search(
+        SearchRequest(query="chest pain", date_from="2024-01-01", date_to="2024-12-31"),
+        idx,
+    )
+
+    assert len(hits) <= 5
+    assert hits
+    assert all(h.record_date >= "2024-01-01" for h in hits)
+    assert any(h.record_id in {f"r{i}" for i in range(55, 60)} for h in hits)
 
 
 def test_search_raises_on_empty_query(chroma_dir):
@@ -209,21 +262,28 @@ class _FakeIndexedStore:
 
 
 class _FakeSearchIndex:
-    def __init__(self):
+    def __init__(self, collection_size: int = 70, in_range_from: int = 65):
+        self.collection_size = collection_size
+        self.in_range_from = in_range_from
         self.requested_n = 0
+        self.requested_where = None
+        self._resource_type_counts = {"diagnostic_report": 12, "document": collection_size - 12}
 
-    def count(self) -> int:
-        return 50
+    def count(self, where=None) -> int:
+        if where and "resource_type" in where:
+            return self._resource_type_counts.get(where["resource_type"], 0)
+        return self.collection_size
 
     def query(self, text: str, n: int = 5, where=None) -> dict:
         self.requested_n = n
+        self.requested_where = where
         ids = [f"r{i}" for i in range(n)]
         metadatas = [
             {
                 "patient_id": "p1",
                 "mrn": "M1",
                 "patient_name": "Alice",
-                "record_date": "2023-01-01" if i < 40 else "2024-01-01",
+                "record_date": "2023-01-01" if i < self.in_range_from else "2024-01-01",
                 "resource_type": "document",
                 "record_id": record_id,
                 "summary_snippet": "note",
