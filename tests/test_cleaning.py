@@ -1,9 +1,12 @@
+import json
+
 from backend.ingestion.cleaners import (
     normalize_date,
     deduplicate_records,
     resolve_patient_id_conflicts,
 )
 from backend.ingestion.models import ClinicalRecord, PatientDemographics
+from backend.ingestion.pipeline import run_ingestion
 
 
 def test_normalize_date_multiple_formats():
@@ -63,3 +66,61 @@ def test_resolve_conflicting_mrns_same_name_dob():
     assert len(patients) == 1
     assert patients[0].mrn == "MRN001"
     assert any("conflict" in a.reason for a in audits)
+
+
+def test_ingestion_deduplicates_mrnless_alias_record(tmp_path, store):
+    json_path = tmp_path / "ehr.json"
+    json_path.write_text(
+        json.dumps(
+            {
+                "patients": [
+                    {
+                        "patient_id": "survivor",
+                        "mrn": "MRN001",
+                        "name": "Jane Doe",
+                        "dob": "1990-01-01",
+                        "gender": "female",
+                    },
+                    {
+                        "patient_id": "alias",
+                        "mrn": None,
+                        "name": "Jane Doe",
+                        "dob": "1990-01-01",
+                        "gender": "female",
+                    },
+                ],
+                "records": [
+                    {
+                        "record_id": "r1",
+                        "patient_id": "survivor",
+                        "mrn": "MRN001",
+                        "type": "note",
+                        "date": "2024-01-01",
+                        "title": "Follow-up",
+                        "text": "Patient is stable.",
+                    },
+                    {
+                        "record_id": "r2",
+                        "patient_id": "alias",
+                        "mrn": None,
+                        "type": "note",
+                        "date": "2024-01-01",
+                        "title": "Follow-up",
+                        "text": "Patient is stable.",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    csv_path = tmp_path / "ehr.csv"
+    csv_path.write_text(
+        "patient_id,mrn,name,dob,gender,record_id,type,date,title,text\n",
+        encoding="utf-8",
+    )
+
+    result = run_ingestion(json_path, csv_path, store)
+
+    assert len(result.records) == 1
+    assert result.records[0].patient_id == "survivor"
+    assert result.records[0].mrn == "MRN001"

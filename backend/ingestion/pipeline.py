@@ -117,17 +117,21 @@ def run_ingestion(
         if audit.old_value and audit.new_value
     }
     patient_mrn_map = {
-        patient.patient_id: patient.mrn for patient in patients if patient.mrn
+        patient.patient_id: patient.mrn
+        for patient in resolved_patients
+        if patient.mrn
     }
-    remapped_records = [
-        record.model_copy(
-            update={
-                "patient_id": patient_id_map.get(record.patient_id, record.patient_id),
-                "mrn": record.mrn or patient_mrn_map.get(record.patient_id),
-            }
+    remapped_records: list[ClinicalRecord] = []
+    for record in records:
+        patient_id = patient_id_map.get(record.patient_id, record.patient_id)
+        remapped_records.append(
+            record.model_copy(
+                update={
+                    "patient_id": patient_id,
+                    "mrn": record.mrn or patient_mrn_map.get(patient_id),
+                }
+            )
         )
-        for record in records
-    ]
     deduplicated_records, duplicate_audits = deduplicate_records(remapped_records)
     audits: list[AuditEntry] = conflict_audits + duplicate_audits
 
