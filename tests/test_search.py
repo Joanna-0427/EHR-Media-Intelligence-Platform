@@ -1,3 +1,5 @@
+import pytest
+
 from backend.db.store import SQLiteStore
 from backend.ingestion.models import ClinicalRecord
 from backend.search.index import ChromaIndex
@@ -66,6 +68,15 @@ def test_search_filters_by_date_range(chroma_dir):
     assert all(h.record_id != "r1" for h in hits)
 
 
+def test_search_date_filter_uses_larger_candidate_pool():
+    index = _FakeSearchIndex()
+
+    hits = search(SearchRequest(query="chest pain", date_from="2024-01-01"), index)
+
+    assert index.requested_n == 50
+    assert [hit.record_id for hit in hits] == ["r40", "r41", "r42", "r43", "r44"]
+
+
 def test_search_raises_on_empty_query(chroma_dir):
     idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
     try:
@@ -132,6 +143,24 @@ def test_sync_embeddings_removes_deleted_records(chroma_dir):
     assert "r1" in existing_ids
 
 
+def test_sync_embeddings_does_not_update_hash_when_chroma_upsert_fails():
+    store = _FakeIndexedStore()
+    index = _FailingUpsertIndex()
+    record = ClinicalRecord(
+        record_id="r1",
+        patient_id="p1",
+        resource_kind="document",
+        date="2024-01-01",
+        title="Note",
+        text="Patient reports mild headache",
+    )
+
+    with pytest.raises(RuntimeError, match="upsert failed"):
+        sync_embeddings(store, index, "p1", "Alice", "M1", [record], "summary")
+
+    assert store.get_indexed_hash("r1") is None
+
+
 def test_retracts_embeddings_when_patient_becomes_invalid(tmp_path, chroma_dir):
     store = SQLiteStore(tmp_path / "store.db")
     store.init_schema()
@@ -177,3 +206,43 @@ class _FakeIndexedStore:
 
     def delete_indexed(self, record_id: str) -> None:
         self._hashes.pop(record_id, None)
+
+
+class _FakeSearchIndex:
+    def __init__(self):
+        self.requested_n = 0
+
+    def count(self) -> int:
+        return 50
+
+    def query(self, text: str, n: int = 5, where=None) -> dict:
+        self.requested_n = n
+        ids = [f"r{i}" for i in range(n)]
+        metadatas = [
+            {
+                "patient_id": "p1",
+                "mrn": "M1",
+                "patient_name": "Alice",
+                "record_date": "2023-01-01" if i < 40 else "2024-01-01",
+                "resource_type": "document",
+                "record_id": record_id,
+                "summary_snippet": "note",
+            }
+            for i, record_id in enumerate(ids)
+        ]
+        return {
+            "ids": [ids],
+            "metadatas": [metadatas],
+            "distances": [[i / 100 for i in range(n)]],
+        }
+
+
+class _FailingUpsertIndex:
+    def get_ids(self, where=None) -> list[str]:
+        return []
+
+    def delete(self, ids: list[str]) -> None:
+        pass
+
+    def upsert(self, ids, documents, metadatas) -> None:
+        raise RuntimeError("upsert failed")

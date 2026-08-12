@@ -1,0 +1,112 @@
+# Task 4 Report: Semantic Search + API + Pipeline
+
+## Status
+
+Complete.
+
+## Commit
+
+- `9a5c959` — `feat: semantic search with ChromaDB and FastAPI endpoints`
+
+## Implementation
+
+- `backend/search/embeddings.py` — `EmbeddingModel` lazily loads the
+  `sentence-transformers/all-MiniLM-L6-v2` model on first use.
+- `backend/search/index.py` — `ChromaIndex(persist_dir, model_name)` wraps a
+  Chroma `PersistentClient` collection (`hnsw:space=cosine`) with
+  `upsert`/`delete`/`query`/`get_ids`. Score is reported as `1 - cosine_distance`.
+- `backend/search/service.py` — `SearchRequest`/`SearchHit` models, `search()`
+  (raises `ValueError` on empty/whitespace query; filters by `resource_type`
+  via Chroma `where`, then post-filters `date_from`/`date_to` in Python with
+  an overfetch buffer, capped to 5 results), and `sync_embeddings()` which
+  fingerprints each record's `(title, text, date)`, deletes stale/changed
+  `record_id`s (via `store.get_indexed_hash`/`set_indexed_hash`/`delete_indexed`
+  and `index.get_ids(where={"patient_id": ...})` to find removed records),
+  then upserts current records plus one `summary:{patient_id}` doc.
+- `backend/api/pipeline.py` — `run_full_pipeline(settings, store, index)` runs
+  ingest → FHIR → summarize → `sync_embeddings`, restricted to patients whose
+  bundle validated (`report.valid`), and writes the FHIR validation report
+  under the given `settings.processed_dir` (not a global default) for test
+  isolation. Returns ingestion/validation/summary/index counts.
+- `backend/api/app.py` — `create_app(store_path=None, chroma_dir=None)` builds
+  a `Settings` copy with those overrides, wires `SQLiteStore` + `ChromaIndex`
+  onto `app.state`, and exposes `GET /health`, `POST /pipeline/run`,
+  `POST /search` (400 on empty/whitespace query), `GET /patients/{id}`
+  (bundle resource stubs + latest cached summary, 404 if unknown). Mounts
+  `frontend/` at `/` via `StaticFiles`, auto-creating a minimal placeholder
+  `index.html` if the directory is empty so the app starts before Task 5.
+- `backend/db/store.py` — added `get_latest_summary(patient_id)` to support
+  the patient-detail endpoint (existing `get_summary` requires a content
+  hash, which the API doesn't have).
+
+## Verification
+
+- TDD red: `pytest tests/test_search.py tests/test_api.py` failed at
+  collection (`ModuleNotFoundError: backend.search` / `backend.api`).
+- Focused (offline, cached model): `HF_HUB_OFFLINE=1 .venv/bin/pytest
+  tests/test_search.py tests/test_api.py -v` — 12 passed.
+- Full: `HF_HUB_OFFLINE=1 .venv/bin/pytest -v` — 39 passed.
+- IDE diagnostics: no linter errors in changed/new files.
+- Verified no test pollution of real `data/store/`, `data/chroma/`, or
+  `data/processed/` (git status clean aside from intended new files).
+- Model download: pre-warmed `all-MiniLM-L6-v2` into the local HF cache once
+  (network + full filesystem permission required for the first download);
+  used `HF_HUB_OFFLINE=1` for subsequent local test runs so the sandbox's
+  network allowlist doesn't cause `httpx.ProxyError` on the hub's
+  revision-check call. Not required in a normal (non-sandboxed) environment.
+
+## Concerns
+
+- The sandboxed shell's `ANTHROPIC_API_KEY` happens to be set in this
+  environment; `tests/test_api.py`'s pipeline test explicitly
+  `monkeypatch.delenv`s it so the full-pipeline test stays deterministic and
+  offline (falls back to the mock summarizer) rather than depending on a
+  real Claude call.
+- `frontend/index.html` is an intentionally minimal placeholder per the
+  brief; Task 5 should replace it with the real Tailwind UI.
+
+## Medium Finding Fix: Invalid Patient Retraction
+
+- `backend/search/service.py` now provides
+  `retract_invalid_patient_embeddings()`, which uses the existing Chroma
+  `patient_id` metadata to find records and summaries outside the current valid
+  patient set, deletes those embeddings, and removes their `indexed_records`
+  rows.
+- `backend/api/pipeline.py` invokes retraction immediately after FHIR
+  validation determines the current valid patient IDs, before indexing the
+  valid patients.
+- `tests/test_search.py` covers indexing a valid patient, marking the stored
+  bundle invalid, retracting against the store's valid-patient set, and
+  verifying that the record and summary disappear from Chroma, SQLite tracking,
+  and search results.
+
+### Verification
+
+- TDD red: focused regression test failed with
+  `invalid-patient retraction helper is missing`.
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py tests/test_api.py -v`
+  — 13 passed.
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest -v` — 40 passed.
+- IDE diagnostics: no linter errors in the changed Python files.
+
+## Important Finding Fixes
+
+- `sync_embeddings()` now deletes/upserts each changed record independently
+  and persists its indexed hash only after that record's Chroma operations
+  succeed. Stale hash rows are likewise removed only after Chroma deletion.
+- Date-bounded searches now request up to 50 candidates (or 10 times the
+  requested top-k), capped by the collection count, before applying date
+  filters and returning the top five.
+- `SearchBody.query` now defaults to `""`, routing both omitted and empty query
+  values through the endpoint's HTTP 400 validation instead of schema-level
+  HTTP 422 handling.
+- Added regressions for failed Chroma upserts leaving hashes unchanged,
+  date-filter candidate overfetching, and an omitted API query field.
+
+### Verification
+
+- TDD red: the three focused regressions failed with the previous behavior
+  (30 candidates requested, hash persisted after failed upsert, and HTTP 422).
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py tests/test_api.py -v`
+  — 16 passed.
+- IDE diagnostics: no linter errors in the changed Python files.

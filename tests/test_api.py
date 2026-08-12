@@ -16,6 +16,12 @@ def test_search_requires_query(tmp_path):
     assert r.status_code == 400
 
 
+def test_search_requires_query_when_omitted(tmp_path):
+    client = _client(tmp_path)
+    r = client.post("/search", json={})
+    assert r.status_code == 400
+
+
 def test_search_requires_query_when_whitespace(tmp_path):
     client = _client(tmp_path)
     r = client.post("/search", json={"query": "   "})

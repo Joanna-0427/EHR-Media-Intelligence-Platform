@@ -9,8 +9,8 @@ from backend.ingestion.models import ClinicalRecord
 from backend.search.index import ChromaIndex
 
 MAX_RESULTS = 5
-_OVERFETCH_MULTIPLIER = 6
-_MIN_OVERFETCH = 25
+_DATE_FILTER_OVERFETCH_MULTIPLIER = 10
+_MIN_DATE_FILTER_CANDIDATES = 50
 
 
 class SearchRequest(BaseModel):
@@ -47,11 +47,20 @@ def search(
 
     where = {"resource_type": req.resource_type} if req.resource_type else None
     needs_date_filter = bool(req.date_from or req.date_to)
-    fetch_n = (
-        max(max_results * _OVERFETCH_MULTIPLIER, _MIN_OVERFETCH)
-        if needs_date_filter
-        else max_results
-    )
+    if needs_date_filter:
+        collection_count = index.count()
+        if collection_count == 0:
+            return []
+        # Dates are filtered after vector search, so overfetch before taking top-k.
+        fetch_n = min(
+            collection_count,
+            max(
+                _MIN_DATE_FILTER_CANDIDATES,
+                max_results * _DATE_FILTER_OVERFETCH_MULTIPLIER,
+            ),
+        )
+    else:
+        fetch_n = max_results
 
     raw = index.query(req.query, n=fetch_n, where=where)
     hits = _to_hits(raw)
@@ -135,61 +144,72 @@ def sync_embeddings(
         rid for rid in existing_ids if rid != summary_id and rid not in current_ids
     }
     for record_id in stale_ids:
+        index.delete([record_id])
         store.delete_indexed(record_id)
 
-    to_delete: set[str] = set(stale_ids)
-    upsert_ids: list[str] = []
-    upsert_documents: list[str] = []
-    upsert_metadatas: list[dict] = []
+    deleted = len(stale_ids)
+    upserted = 0
 
     for record in records:
         content_hash = _content_fingerprint(record.title, record.text, record.date)
         previous_hash = store.get_indexed_hash(record.record_id)
         if previous_hash == content_hash:
             continue
-        if previous_hash is not None:
-            to_delete.add(record.record_id)
 
-        upsert_ids.append(record.record_id)
-        upsert_documents.append(f"{record.title}\n{record.text}")
-        upsert_metadatas.append(
-            {
-                "patient_id": patient_id,
-                "mrn": mrn or "",
-                "patient_name": patient_name,
-                "record_date": record.date,
-                "resource_type": record.resource_kind,
-                "record_id": record.record_id,
-                "summary_snippet": (record.text or record.title)[:280],
-            }
-        )
-        store.set_indexed_hash(record.record_id, content_hash)
+        try:
+            if previous_hash is not None:
+                index.delete([record.record_id])
+            index.upsert(
+                ids=[record.record_id],
+                documents=[f"{record.title}\n{record.text}"],
+                metadatas=[
+                    {
+                        "patient_id": patient_id,
+                        "mrn": mrn or "",
+                        "patient_name": patient_name,
+                        "record_date": record.date,
+                        "resource_type": record.resource_kind,
+                        "record_id": record.record_id,
+                        "summary_snippet": (record.text or record.title)[:280],
+                    }
+                ],
+            )
+        except Exception:
+            raise
+        else:
+            store.set_indexed_hash(record.record_id, content_hash)
+            upserted += 1
+            if previous_hash is not None:
+                deleted += 1
 
     summary_hash = _content_fingerprint(summary_snippet)
     previous_summary_hash = store.get_indexed_hash(summary_id)
     if previous_summary_hash != summary_hash:
-        if previous_summary_hash is not None:
-            to_delete.add(summary_id)
-
         latest_date = max((record.date for record in records), default="")
-        upsert_ids.append(summary_id)
-        upsert_documents.append(summary_snippet)
-        upsert_metadatas.append(
-            {
-                "patient_id": patient_id,
-                "mrn": mrn or "",
-                "patient_name": patient_name,
-                "record_date": latest_date,
-                "resource_type": "summary",
-                "record_id": summary_id,
-                "summary_snippet": summary_snippet[:280],
-            }
-        )
-        store.set_indexed_hash(summary_id, summary_hash)
+        try:
+            if previous_summary_hash is not None:
+                index.delete([summary_id])
+            index.upsert(
+                ids=[summary_id],
+                documents=[summary_snippet],
+                metadatas=[
+                    {
+                        "patient_id": patient_id,
+                        "mrn": mrn or "",
+                        "patient_name": patient_name,
+                        "record_date": latest_date,
+                        "resource_type": "summary",
+                        "record_id": summary_id,
+                        "summary_snippet": summary_snippet[:280],
+                    }
+                ],
+            )
+        except Exception:
+            raise
+        else:
+            store.set_indexed_hash(summary_id, summary_hash)
+            upserted += 1
+            if previous_summary_hash is not None:
+                deleted += 1
 
-    if to_delete:
-        index.delete(list(to_delete))
-    if upsert_ids:
-        index.upsert(ids=upsert_ids, documents=upsert_documents, metadatas=upsert_metadatas)
-
-    return {"upserted": len(upsert_ids), "deleted": len(to_delete)}
+    return {"upserted": upserted, "deleted": deleted}

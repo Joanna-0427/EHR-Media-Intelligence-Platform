@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 
 class SearchBody(BaseModel):
-    query: str
+    query: str = ""
     resource_type: str | None = None
     date_from: str | None = None
     date_to: str | None = None
