@@ -166,3 +166,21 @@ Complete.
 - TDD red: regression failed before fingerprint included `resource_kind`.
 - `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py -v` — 13 passed.
 - IDE diagnostics: no linter errors in the changed Python files.
+
+## Important Finding Fix: Summary Latest-Date Fingerprint
+
+- `sync_embeddings()` summary fingerprints now include `latest_date` (max record
+  date) alongside `summary_snippet`, `patient_name`, `mrn`, and `patient_id`.
+  A date-only change on underlying records therefore triggers summary delete+upsert
+  even when the summary text is unchanged, keeping Chroma `record_date` metadata
+  in sync for date-bounded search and display.
+- Regression: `test_sync_embeddings_reindexes_summary_when_latest_date_changes`
+  indexes a summary with record date `2023-01-01`, re-syncs after changing the
+  record date to `2024-01-01` with the same summary text, and verifies summary
+  metadata `record_date` updates to `2024-01-01`.
+
+### Verification
+
+- TDD red: regression failed before summary fingerprint included `latest_date`.
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py -v` — 14 passed.
+- IDE diagnostics: no linter errors in the changed Python files.
