@@ -128,7 +128,7 @@ def run_ingestion(
             record.model_copy(
                 update={
                     "patient_id": patient_id,
-                    "mrn": record.mrn or patient_mrn_map.get(patient_id),
+                    "mrn": patient_mrn_map.get(patient_id) or record.mrn,
                 }
             )
         )
