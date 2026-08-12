@@ -1,5 +1,7 @@
 import shutil
+from pathlib import Path
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
@@ -80,3 +82,19 @@ def test_frontend_mounted_at_root(tmp_path):
     client = _client(tmp_path)
     r = client.get("/")
     assert r.status_code == 200
+
+
+def test_module_exposes_uvicorn_app():
+    from backend.api import app as app_module
+
+    assert isinstance(app_module.app, FastAPI)
+
+
+def test_frontend_result_and_dialog_keyboard_contracts():
+    index_html = Path("frontend/index.html").read_text(encoding="utf-8")
+    app_js = Path("frontend/app.js").read_text(encoding="utf-8")
+
+    assert 'id="results-list"\n          role="listbox"' in index_html
+    assert 'role="option"' in app_js
+    assert "setSelectedIndex(0, cards);" in app_js
+    assert "active === els.drawer" in app_js

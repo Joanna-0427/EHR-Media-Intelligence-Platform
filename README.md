@@ -71,13 +71,8 @@ source .venv/bin/activate
 uvicorn backend.api.app:app --reload --port 8000
 ```
 
-`backend/api/app.py` does not expose a module-level `app`; the module provides
-a `create_app()` factory used by `uvicorn`'s factory mode and by tests. To run
-it directly:
-
-```bash
-python -c "import uvicorn; from backend.api.app import create_app; uvicorn.run(create_app(), port=8000)"
-```
+`backend/api/app.py` exposes the module-level `app` used by Uvicorn and keeps
+`create_app()` available for isolated tests with temporary storage.
 
 Then, once the server is up, seed the database and vector index for the demo
 (first run downloads the `all-MiniLM-L6-v2` embedding model, so allow a
@@ -131,7 +126,7 @@ via `StaticFiles(html=True)`.
 Accessibility notes:
 
 - Search input has `aria-label="Search clinical records"`; results use
-  `role="list"` / `role="listitem"` with a roving `tabindex` and
+  `role="listbox"` / `role="option"` with a roving `tabindex` and
   `aria-selected`.
 - Arrow Up/Down move selection across result cards; Enter/Space opens the
   patient drawer for the focused or clicked card.

@@ -222,9 +222,11 @@ function renderResults(hits) {
   els.resultsList.innerHTML = currentHits.map(renderCard).join("");
   els.resultsList.classList.remove("hidden");
 
-  els.resultsList.querySelectorAll(".result-card").forEach((card, idx) => {
+  const cards = Array.from(els.resultsList.querySelectorAll(".result-card"));
+  cards.forEach((card, idx) => {
     card.addEventListener("click", () => selectAndOpen(idx));
   });
+  setSelectedIndex(0, cards);
 }
 
 function renderCard(hit, idx) {
@@ -239,8 +241,8 @@ function renderCard(hit, idx) {
       class="result-card rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/50 transition hover:border-teal-650/40 hover:shadow-md focus:outline-none"
       data-index="${idx}"
       tabindex="${idx === 0 ? "0" : "-1"}"
-      role="listitem"
-      aria-selected="false"
+      role="option"
+      aria-selected="${idx === 0 ? "true" : "false"}"
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
@@ -441,11 +443,15 @@ function trapFocusInDrawer(event) {
   if (focusable.length === 0) return;
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
 
-  if (event.shiftKey && document.activeElement === first) {
+  if (active === els.drawer) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && active === first) {
     event.preventDefault();
     last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
+  } else if (!event.shiftKey && active === last) {
     event.preventDefault();
     first.focus();
   }

@@ -109,3 +109,6 @@ def create_app(
     app.mount("/", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
 
     return app
+
+
+app = create_app()
