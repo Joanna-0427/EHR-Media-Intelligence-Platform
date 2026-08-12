@@ -220,6 +220,40 @@ def test_sync_embeddings_clears_hash_before_chroma_delete_on_removal():
     assert store.get_indexed_hash("r2") is None
 
 
+def test_sync_embeddings_reindexes_when_resource_kind_changes(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    store = _FakeIndexedStore()
+    record = ClinicalRecord(
+        record_id="r1",
+        patient_id="p1",
+        resource_kind="document",
+        date="2024-01-01",
+        title="Note",
+        text="Patient reports mild headache",
+    )
+    sync_embeddings(store, idx, "p1", "Alice", "M1", [record], "summary text")
+
+    doc_hits = search(SearchRequest(query="headache", resource_type="document"), idx)
+    assert any(h.record_id == "r1" for h in doc_hits)
+    report_hits = search(
+        SearchRequest(query="headache", resource_type="diagnostic_report"), idx
+    )
+    assert all(h.record_id != "r1" for h in report_hits)
+
+    updated = record.model_copy(update={"resource_kind": "diagnostic_report"})
+    sync_embeddings(store, idx, "p1", "Alice", "M1", [updated], "summary text")
+
+    report_hits = search(
+        SearchRequest(query="headache", resource_type="diagnostic_report"), idx
+    )
+    assert any(
+        h.record_id == "r1" and h.resource_type == "diagnostic_report"
+        for h in report_hits
+    )
+    doc_hits = search(SearchRequest(query="headache", resource_type="document"), idx)
+    assert all(h.record_id != "r1" for h in doc_hits)
+
+
 def test_sync_embeddings_does_not_update_hash_when_chroma_upsert_fails():
     store = _FakeIndexedStore()
     index = _FailingUpsertIndex()

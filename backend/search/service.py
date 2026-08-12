@@ -124,9 +124,10 @@ def sync_embeddings(
 ) -> dict[str, int]:
     """Re-index a patient's records + summary, replacing stale embeddings.
 
-    Deletes embeddings for record_ids that disappeared or whose content
-    changed (title/text/date), then upserts current content. Also maintains
-    a single summary document per patient at id ``summary:{patient_id}``.
+    Deletes embeddings for record_ids that disappeared or whose indexed
+    payload changed (date, resource_kind, title, text, patient identity),
+    then upserts current content. Also maintains a single summary document
+    per patient at id ``summary:{patient_id}``.
     """
     current_ids = {record.record_id for record in records}
     summary_id = f"summary:{patient_id}"
@@ -143,7 +144,15 @@ def sync_embeddings(
     upserted = 0
 
     for record in records:
-        content_hash = _content_fingerprint(record.title, record.text, record.date)
+        content_hash = _content_fingerprint(
+            record.date,
+            record.resource_kind,
+            record.title,
+            record.text,
+            patient_name,
+            mrn or "",
+            patient_id,
+        )
         previous_hash = store.get_indexed_hash(record.record_id)
         if previous_hash == content_hash:
             continue
@@ -174,7 +183,12 @@ def sync_embeddings(
             if previous_hash is not None:
                 deleted += 1
 
-    summary_hash = _content_fingerprint(summary_snippet)
+    summary_hash = _content_fingerprint(
+        summary_snippet,
+        patient_name,
+        mrn or "",
+        patient_id,
+    )
     previous_summary_hash = store.get_indexed_hash(summary_id)
     if previous_summary_hash != summary_hash:
         latest_date = max((record.date for record in records), default="")
