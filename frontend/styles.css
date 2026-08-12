@@ -1,0 +1,109 @@
+/* Minimal custom styles layered on top of the Tailwind CDN utility classes. */
+
+:root {
+  color-scheme: light;
+}
+
+body.bg-mesh {
+  background-image: radial-gradient(
+      circle at 12% 8%,
+      rgba(15, 138, 138, 0.12),
+      transparent 42%
+    ),
+    radial-gradient(circle at 88% 18%, rgba(51, 65, 85, 0.1), transparent 45%),
+    radial-gradient(circle at 50% 100%, rgba(15, 138, 138, 0.08), transparent 55%);
+  background-attachment: fixed;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  background: #0f8a8a;
+  color: #fff;
+  border-radius: 0 0 0.5rem 0;
+}
+
+.skip-link:focus {
+  left: 0;
+}
+
+/* Result cards */
+.result-card {
+  cursor: pointer;
+}
+
+.result-card[aria-selected="true"] {
+  border-color: #0f8a8a;
+  box-shadow: 0 0 0 2px rgba(15, 138, 138, 0.25);
+  background-color: rgba(15, 138, 138, 0.04);
+}
+
+.result-card:focus-visible {
+  outline: 2px solid #0f8a8a;
+  outline-offset: 2px;
+}
+
+/* Drawer open/close transition */
+#patient-drawer.drawer-open {
+  transform: translateX(0);
+}
+
+/* Resource type badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge-document {
+  background-color: #eef2ff;
+  color: #4338ca;
+}
+
+.badge-diagnostic_report {
+  background-color: #ecfeff;
+  color: #0e7490;
+}
+
+.badge-summary {
+  background-color: #f0fdfa;
+  color: #0f766e;
+}
+
+.badge-fallback {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+/* Confidence pill inside drawer */
+.confidence-high {
+  color: #0f766e;
+  background-color: #f0fdfa;
+}
+
+.confidence-medium {
+  color: #a16207;
+  background-color: #fefce8;
+}
+
+.confidence-low {
+  color: #b91c1c;
+  background-color: #fef2f2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #patient-drawer,
+  .animate-spin {
+    transition: none !important;
+    animation: none !important;
+  }
+}
