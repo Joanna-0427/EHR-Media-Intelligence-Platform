@@ -91,7 +91,7 @@ tests/                 pytest
 - Sections: chief concern, key diagnoses, recent media records (imaging, labs), flagged anomalies
 - Fields: `summary_text`, `confidence`, `disclaimer` (AI-generated; not a clinical decision), `source` (`claude` | `mock`)
 
-**Caching:** SQLite table keyed by `patient_id + content_hash` of the bundle’s document/report text. Re-runs skip the API when hash matches.
+**Caching:** SQLite table keyed by `patient_id + content_hash`. The `content_hash` fingerprints the patient’s full clinical payload as an ordered set of `(date, resource_kind, title, text)` for every document/report in the Bundle — not text alone. Same title/text on different dates therefore produces a different hash (consistent with dedup treating those rows as distinct), so a cache hit never reuses a summary that describes a different timeline. Re-runs skip the API when the key matches.
 
 **Failure behavior:** one retry on transient Claude errors, then fall back to mock and set `source=mock` with a note in the response metadata.
 
@@ -123,7 +123,7 @@ tests/                 pytest
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `POST` | `/pipeline/run` | Run ingest → FHIR → summarize → index. Re-runs are idempotent: cleaning dedupes by content hash, summaries are cache-keyed by `patient_id + content_hash`, and Chroma embeddings for changed/removed `record_id`s are deleted then replaced |
+| `POST` | `/pipeline/run` | Run ingest → FHIR → summarize → index. Re-runs are idempotent: cleaning dedupes by `(patient key, date, title+text hash)`, summaries are cache-keyed by `patient_id + hash(ordered (date, resource_kind, title, text) tuples)`, and Chroma embeddings for changed/removed `record_id`s are deleted then replaced |
 | `POST` | `/search` | Semantic search (filters in body) |
 | `GET` | `/patients/{patient_id}` | Full AI summary + linked FHIR resource list |
 | `GET` | `/health` | Liveness |
