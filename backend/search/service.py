@@ -183,15 +183,16 @@ def sync_embeddings(
             if previous_hash is not None:
                 deleted += 1
 
+    latest_date = max((record.date for record in records), default="")
     summary_hash = _content_fingerprint(
         summary_snippet,
         patient_name,
         mrn or "",
         patient_id,
+        latest_date,
     )
     previous_summary_hash = store.get_indexed_hash(summary_id)
     if previous_summary_hash != summary_hash:
-        latest_date = max((record.date for record in records), default="")
         try:
             if previous_summary_hash is not None:
                 index.delete([summary_id])

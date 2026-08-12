@@ -220,6 +220,30 @@ def test_sync_embeddings_clears_hash_before_chroma_delete_on_removal():
     assert store.get_indexed_hash("r2") is None
 
 
+def test_sync_embeddings_reindexes_summary_when_latest_date_changes(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    store = _FakeIndexedStore()
+    summary_text = "Stable patient summary text"
+    record = ClinicalRecord(
+        record_id="r1",
+        patient_id="p1",
+        resource_kind="document",
+        date="2023-01-01",
+        title="Note",
+        text="Patient reports mild headache",
+    )
+    sync_embeddings(store, idx, "p1", "Alice", "M1", [record], summary_text)
+
+    result = idx._collection.get(ids=["summary:p1"], include=["metadatas"])
+    assert result["metadatas"][0]["record_date"] == "2023-01-01"
+
+    updated = record.model_copy(update={"date": "2024-01-01"})
+    sync_embeddings(store, idx, "p1", "Alice", "M1", [updated], summary_text)
+
+    result = idx._collection.get(ids=["summary:p1"], include=["metadatas"])
+    assert result["metadatas"][0]["record_date"] == "2024-01-01"
+
+
 def test_sync_embeddings_reindexes_when_resource_kind_changes(chroma_dir):
     idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
     store = _FakeIndexedStore()
