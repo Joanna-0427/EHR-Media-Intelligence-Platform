@@ -16,10 +16,20 @@ class MockProvider:
     )
 
     def summarize(self, context: str) -> str:
-        lines = [line.strip() for line in context.splitlines() if line.strip()]
-        clinical_lines = [
-            line for line in lines if self._CLINICAL_KEYWORDS.search(line)
+        blocks = [
+            [line.strip() for line in block.splitlines() if line.strip()]
+            for block in re.split(r"\n\s*\n", context)
         ]
+        lines = [line for block in blocks for line in block]
+        clinical_lines = []
+        for block in blocks:
+            if any(self._CLINICAL_KEYWORDS.search(line) for line in block):
+                clinical_lines.extend(
+                    line
+                    for line in block
+                    if self._CLINICAL_KEYWORDS.search(line)
+                    or line.casefold().startswith("text:")
+                )
         selected = clinical_lines or lines[:4]
         if not selected:
             return "No clinical records were supplied."

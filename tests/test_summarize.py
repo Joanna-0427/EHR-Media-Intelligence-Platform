@@ -33,6 +33,15 @@ def test_content_hash_includes_date_and_ignores_input_order():
     assert patient_content_hash([first, later]) == patient_content_hash([later, first])
 
 
+def test_content_hash_distinguishes_field_delimiters_from_content():
+    title_contains_separator = _record(title="Diagnosis|Pneumonia", text="confirmed")
+    text_contains_separator = _record(title="Diagnosis", text="Pneumonia|confirmed")
+
+    assert patient_content_hash([title_contains_separator]) != patient_content_hash(
+        [text_contains_separator]
+    )
+
+
 def test_mock_summary_is_cached_and_bounded(store, monkeypatch):
     from backend.summarize import service
 
@@ -140,6 +149,21 @@ def test_mock_provider_extracts_clinically_relevant_lines():
 
     assert "dyspnea" in summary
     assert "CT showed abnormal opacity" in summary
+
+
+def test_mock_provider_keeps_body_text_for_clinical_record_titles():
+    from backend.summarize.providers import MockProvider
+
+    context = (
+        "Date: 2024-02-01\n"
+        "Kind: condition\n"
+        "Title: Diagnosis\n"
+        "Text: Pneumonia"
+    )
+
+    summary = MockProvider().summarize(context)
+
+    assert "Pneumonia" in summary
 
 
 def test_claude_provider_calls_messages_api(monkeypatch):
