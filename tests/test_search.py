@@ -1,0 +1,144 @@
+from backend.ingestion.models import ClinicalRecord
+from backend.search.index import ChromaIndex
+from backend.search.service import SearchRequest, search, sync_embeddings
+
+
+def test_search_filters_by_resource_type(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    idx.upsert(
+        ids=["1", "2"],
+        documents=["Elevated troponin concerning for MI", "Routine wellness visit note"],
+        metadatas=[
+            {"patient_id": "p1", "mrn": "M1", "patient_name": "A", "record_date": "2024-03-01",
+             "resource_type": "diagnostic_report", "record_id": "r1", "summary_snippet": "cardiac"},
+            {"patient_id": "p2", "mrn": "M2", "patient_name": "B", "record_date": "2024-03-01",
+             "resource_type": "document", "record_id": "r2", "summary_snippet": "wellness"},
+        ],
+    )
+    hits = search(SearchRequest(query="heart attack labs", resource_type="diagnostic_report"), idx)
+    assert len(hits) <= 5
+    assert all(h.resource_type == "diagnostic_report" for h in hits)
+
+
+def test_search_returns_at_most_five_hits(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    ids = [str(i) for i in range(8)]
+    documents = [f"Clinical note number {i} about routine care" for i in range(8)]
+    metadatas = [
+        {
+            "patient_id": f"p{i}",
+            "mrn": f"M{i}",
+            "patient_name": f"Patient {i}",
+            "record_date": "2024-01-01",
+            "resource_type": "document",
+            "record_id": f"r{i}",
+            "summary_snippet": "note",
+        }
+        for i in range(8)
+    ]
+    idx.upsert(ids=ids, documents=documents, metadatas=metadatas)
+
+    hits = search(SearchRequest(query="routine care note"), idx)
+
+    assert len(hits) <= 5
+
+
+def test_search_filters_by_date_range(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    idx.upsert(
+        ids=["1", "2"],
+        documents=["Chest pain evaluation", "Chest pain evaluation follow-up"],
+        metadatas=[
+            {"patient_id": "p1", "mrn": "M1", "patient_name": "A", "record_date": "2023-01-01",
+             "resource_type": "document", "record_id": "r1", "summary_snippet": "old"},
+            {"patient_id": "p1", "mrn": "M1", "patient_name": "A", "record_date": "2024-06-01",
+             "resource_type": "document", "record_id": "r2", "summary_snippet": "recent"},
+        ],
+    )
+    hits = search(
+        SearchRequest(query="chest pain", date_from="2024-01-01", date_to="2024-12-31"),
+        idx,
+    )
+    assert all(h.record_date >= "2024-01-01" for h in hits)
+    assert any(h.record_id == "r2" for h in hits)
+    assert all(h.record_id != "r1" for h in hits)
+
+
+def test_search_raises_on_empty_query(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    try:
+        search(SearchRequest(query="   "), idx)
+        assert False, "expected ValueError"
+    except ValueError:
+        pass
+
+
+def test_sync_embeddings_indexes_records_and_summary(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    records = [
+        ClinicalRecord(
+            record_id="r1",
+            patient_id="p1",
+            resource_kind="document",
+            date="2024-01-01",
+            title="Note",
+            text="Patient reports mild headache",
+        )
+    ]
+    sync_embeddings(
+        store=_FakeIndexedStore(),
+        index=idx,
+        patient_id="p1",
+        patient_name="Alice",
+        mrn="M1",
+        records=records,
+        summary_snippet="Headache follow up recommended",
+    )
+    hits = search(SearchRequest(query="headache"), idx)
+    record_ids = {h.record_id for h in hits}
+    assert "r1" in record_ids
+    assert "summary:p1" in record_ids
+
+
+def test_sync_embeddings_removes_deleted_records(chroma_dir):
+    idx = ChromaIndex(chroma_dir, model_name="sentence-transformers/all-MiniLM-L6-v2")
+    store = _FakeIndexedStore()
+    records = [
+        ClinicalRecord(
+            record_id="r1",
+            patient_id="p1",
+            resource_kind="document",
+            date="2024-01-01",
+            title="Note",
+            text="Patient reports mild headache",
+        ),
+        ClinicalRecord(
+            record_id="r2",
+            patient_id="p1",
+            resource_kind="document",
+            date="2024-02-01",
+            title="Note",
+            text="Patient reports back pain",
+        ),
+    ]
+    sync_embeddings(store, idx, "p1", "Alice", "M1", records, "summary text")
+
+    sync_embeddings(store, idx, "p1", "Alice", "M1", records[:1], "summary text")
+
+    existing_ids = idx.get_ids(where={"patient_id": "p1"})
+    assert "r2" not in existing_ids
+    assert "r1" in existing_ids
+
+
+class _FakeIndexedStore:
+    def __init__(self):
+        self._hashes: dict[str, str] = {}
+
+    def get_indexed_hash(self, record_id: str) -> str | None:
+        return self._hashes.get(record_id)
+
+    def set_indexed_hash(self, record_id: str, content_hash: str) -> None:
+        self._hashes[record_id] = content_hash
+
+    def delete_indexed(self, record_id: str) -> None:
+        self._hashes.pop(record_id, None)

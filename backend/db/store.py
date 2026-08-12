@@ -113,6 +113,22 @@ class SQLiteStore:
             return None
         return dict(row)
 
+    def get_latest_summary(self, patient_id: str) -> dict | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT patient_id, content_hash, summary_text, confidence, disclaimer, source
+                FROM summaries
+                WHERE patient_id = ?
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (patient_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return dict(row)
+
     def upsert_summary(self, row: dict) -> None:
         with self._connect() as conn:
             conn.execute(
