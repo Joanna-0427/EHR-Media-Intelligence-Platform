@@ -1,1 +1,13 @@
 .worktrees/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+data/store/*.db
+data/chroma/**
+!data/chroma/.gitkeep
+data/processed/quarantine.jsonl
+.pytest_cache/
+.DS_Store
+*.egg-info/
