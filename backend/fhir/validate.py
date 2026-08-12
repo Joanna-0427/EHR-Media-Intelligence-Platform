@@ -38,6 +38,17 @@ def validate_bundle(bundle: Any) -> ValidationReport:
     if not patients:
         errors.append("Bundle must contain a Patient resource")
 
+    clinical_resources = [
+        resource
+        for resource in resources
+        if _resource_type(resource) in {"DocumentReference", "DiagnosticReport"}
+    ]
+    if not clinical_resources:
+        errors.append(
+            "Bundle must contain at least one clinical resource: "
+            "DocumentReference or DiagnosticReport"
+        )
+
     patient_references = {
         f"Patient/{patient.id}" for patient in patients if patient.id is not None
     }

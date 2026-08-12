@@ -85,6 +85,42 @@ def test_validate_bundle_rejects_collection_without_patient():
     assert any("Patient" in error for error in report.errors)
 
 
+def test_validate_bundle_rejects_patient_only_bundle():
+    bundle = build_patient_bundle(_patient(), [])
+
+    report = validate_bundle(bundle)
+
+    assert report.valid is False
+    assert any("clinical resource" in error for error in report.errors)
+
+
+def test_validate_bundle_accepts_patient_with_document_only():
+    bundle = build_patient_bundle(_patient(), [_records()[0]])
+
+    report = validate_bundle(bundle)
+
+    assert report.valid is True
+    assert report.errors == []
+
+
+def test_validate_bundle_accepts_patient_with_diagnostic_report_only():
+    bundle = build_patient_bundle(_patient(), [_records()[1]])
+
+    report = validate_bundle(bundle)
+
+    assert report.valid is True
+    assert report.errors == []
+
+
+def test_validate_bundle_accepts_patient_with_both_clinical_resource_types():
+    bundle = build_patient_bundle(_patient(), _records())
+
+    report = validate_bundle(bundle)
+
+    assert report.valid is True
+    assert report.errors == []
+
+
 def test_pipeline_persists_bundle_and_writes_report(store, tmp_path):
     report_path = tmp_path / "fhir-validation.txt"
     cleaning = CleaningResult(patients=[_patient()], records=_records())
