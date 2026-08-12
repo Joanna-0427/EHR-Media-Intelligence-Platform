@@ -1,0 +1,127 @@
+import json
+
+from fhir.resources.R4B.bundle import Bundle
+
+from backend.fhir.mapper import build_patient_bundle
+from backend.fhir.pipeline import run_fhir_pipeline
+from backend.fhir.validate import ValidationReport, validate_bundle
+from backend.ingestion.models import (
+    CleaningResult,
+    ClinicalRecord,
+    PatientDemographics,
+)
+
+
+def _patient() -> PatientDemographics:
+    return PatientDemographics(
+        patient_id="p1",
+        mrn="MRN100",
+        name="Alex Rivera",
+        dob="1985-04-12",
+        gender="male",
+    )
+
+
+def _records() -> list[ClinicalRecord]:
+    return [
+        ClinicalRecord(
+            record_id="d1",
+            patient_id="p1",
+            resource_kind="document",
+            date="2024-02-01",
+            title="ED Note",
+            text="Chief concern: dyspnea",
+        ),
+        ClinicalRecord(
+            record_id="lab1",
+            patient_id="p1",
+            resource_kind="diagnostic_report",
+            date="2024-02-02",
+            title="CBC",
+            text="WBC elevated",
+        ),
+    ]
+
+
+def test_bundle_contains_patient_docref_and_diagnostic_report():
+    bundle = build_patient_bundle(_patient(), _records())
+
+    assert bundle.type == "collection"
+    types = {entry.resource.resource_type for entry in bundle.entry}
+    assert types == {"Patient", "DocumentReference", "DiagnosticReport"}
+    assert "Encounter" not in types
+    report = validate_bundle(bundle)
+    assert report.valid is True
+    assert report.errors == []
+
+
+def test_mapper_preserves_clinical_fields_and_references():
+    bundle = build_patient_bundle(_patient(), _records())
+    resources = {entry.resource.resource_type: entry.resource for entry in bundle.entry}
+
+    patient = resources["Patient"]
+    assert patient.id == "p1"
+    assert patient.identifier[0].system == "urn:oid:ehr-mrn"
+    assert patient.identifier[0].value == "MRN100"
+    assert patient.birthDate.isoformat() == "1985-04-12"
+
+    document = resources["DocumentReference"]
+    assert document.subject.reference == "Patient/p1"
+    assert document.description == "Chief concern: dyspnea"
+    assert document.type.text == "ED Note"
+
+    report = resources["DiagnosticReport"]
+    assert report.subject.reference == "Patient/p1"
+    assert report.code.text == "CBC"
+    assert report.conclusion == "WBC elevated"
+
+
+def test_validate_bundle_rejects_collection_without_patient():
+    bundle = Bundle(type="collection")
+
+    report = validate_bundle(bundle)
+
+    assert report.valid is False
+    assert any("Patient" in error for error in report.errors)
+
+
+def test_pipeline_persists_bundle_and_writes_report(store, tmp_path):
+    report_path = tmp_path / "fhir-validation.txt"
+    cleaning = CleaningResult(patients=[_patient()], records=_records())
+
+    reports = run_fhir_pipeline(cleaning, store, report_path=report_path)
+
+    assert reports == [ValidationReport(patient_id="p1", valid=True, errors=[])]
+    persisted = store.get_bundle("p1")
+    assert persisted is not None
+    assert persisted["valid"] is True
+    assert json.loads(persisted["bundle_json"])["type"] == "collection"
+    assert store.list_valid_patient_ids() == ["p1"]
+    assert "p1: valid" in report_path.read_text()
+
+
+def test_pipeline_persists_invalid_bundle_but_excludes_from_valid_ids(
+    store, tmp_path, monkeypatch
+):
+    from backend.fhir import pipeline
+
+    monkeypatch.setattr(
+        pipeline,
+        "validate_bundle",
+        lambda bundle: ValidationReport(
+            valid=False, errors=["synthetic validation failure"]
+        ),
+    )
+
+    reports = run_fhir_pipeline(
+        CleaningResult(patients=[_patient()], records=_records()),
+        store,
+        report_path=tmp_path / "report.txt",
+    )
+
+    assert reports[0].valid is False
+    persisted = store.get_bundle("p1")
+    assert persisted is not None
+    assert persisted["valid"] is False
+    assert persisted["validation_errors"] == "synthetic validation failure"
+    assert store.list_valid_patient_ids() == []
