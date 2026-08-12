@@ -130,3 +130,20 @@ Complete.
 - `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py tests/test_api.py -v`
   — 18 passed.
 - IDE diagnostics: no linter errors in the changed Python files.
+
+## Important Finding Fix: Removal Path Hash Order
+
+- `sync_embeddings()` stale-record removal now clears the SQLite indexed hash
+  (`store.delete_indexed`) before deleting from Chroma. If Chroma deletion fails
+  afterward, the next sync run sees no hash and re-upserts instead of permanently
+  skipping a record whose embedding was removed.
+- The changed-content path is unchanged: Chroma delete/upsert still completes
+  before `set_indexed_hash`.
+- Regression: `test_sync_embeddings_clears_hash_before_chroma_delete_on_removal`
+  uses fakes to assert call order (`store_delete` then `chroma_delete`) and that
+  the hash is cleared even when Chroma delete raises.
+
+### Verification
+
+- `HF_HUB_OFFLINE=1 .venv/bin/pytest tests/test_search.py -v` — 12 passed.
+- IDE diagnostics: no linter errors in the changed Python files.

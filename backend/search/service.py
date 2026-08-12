@@ -136,8 +136,8 @@ def sync_embeddings(
         rid for rid in existing_ids if rid != summary_id and rid not in current_ids
     }
     for record_id in stale_ids:
-        index.delete([record_id])
         store.delete_indexed(record_id)
+        index.delete([record_id])
 
     deleted = len(stale_ids)
     upserted = 0

@@ -196,6 +196,30 @@ def test_sync_embeddings_removes_deleted_records(chroma_dir):
     assert "r1" in existing_ids
 
 
+def test_sync_embeddings_clears_hash_before_chroma_delete_on_removal():
+    call_order: list[tuple[str, object]] = []
+    store = _TrackingIndexedStore(call_order)
+    store.set_indexed_hash("r2", "stale-hash")
+    index = _StaleRemovalIndex(call_order)
+    records = [
+        ClinicalRecord(
+            record_id="r1",
+            patient_id="p1",
+            resource_kind="document",
+            date="2024-01-01",
+            title="Note",
+            text="Patient reports mild headache",
+        )
+    ]
+
+    with pytest.raises(RuntimeError, match="delete failed"):
+        sync_embeddings(store, index, "p1", "Alice", "M1", records, "summary text")
+
+    assert call_order[0] == ("store_delete", "r2")
+    assert call_order[1] == ("chroma_delete", ["r2"])
+    assert store.get_indexed_hash("r2") is None
+
+
 def test_sync_embeddings_does_not_update_hash_when_chroma_upsert_fails():
     store = _FakeIndexedStore()
     index = _FailingUpsertIndex()
@@ -295,6 +319,31 @@ class _FakeSearchIndex:
             "metadatas": [metadatas],
             "distances": [[i / 100 for i in range(n)]],
         }
+
+
+class _StaleRemovalIndex:
+    def __init__(self, call_order: list[tuple[str, object]]):
+        self._call_order = call_order
+
+    def get_ids(self, where=None) -> list[str]:
+        return ["r1", "r2", "summary:p1"]
+
+    def delete(self, ids: list[str]) -> None:
+        self._call_order.append(("chroma_delete", ids))
+        raise RuntimeError("delete failed")
+
+    def upsert(self, ids, documents, metadatas) -> None:
+        self._call_order.append(("upsert", ids))
+
+
+class _TrackingIndexedStore(_FakeIndexedStore):
+    def __init__(self, call_order: list[tuple[str, object]]):
+        super().__init__()
+        self._call_order = call_order
+
+    def delete_indexed(self, record_id: str) -> None:
+        self._call_order.append(("store_delete", record_id))
+        super().delete_indexed(record_id)
 
 
 class _FailingUpsertIndex:
