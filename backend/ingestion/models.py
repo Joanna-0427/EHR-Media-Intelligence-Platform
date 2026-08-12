@@ -33,6 +33,7 @@ class PatientDemographics(BaseModel):
 class ClinicalRecord(BaseModel):
     record_id: str
     patient_id: str
+    mrn: str | None = None
     resource_kind: ResourceKind
     date: str
     title: str

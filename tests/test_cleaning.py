@@ -32,6 +32,24 @@ def test_deduplicate_keeps_different_dates_same_text():
     assert any(a.reason == "duplicate_record" for a in audits)
 
 
+def test_deduplicate_prefers_mrn_over_patient_id():
+    a = ClinicalRecord(
+        record_id="r1", patient_id="p1", mrn="MRN001",
+        resource_kind="document", date="2024-01-01",
+        title="Note", text="Chest pain",
+    )
+    b = ClinicalRecord(
+        record_id="r2", patient_id="p2", mrn="MRN001",
+        resource_kind="document", date="2024-01-01",
+        title="Note", text="Chest pain",
+    )
+
+    kept, audits = deduplicate_records([a, b])
+
+    assert [record.record_id for record in kept] == ["r1"]
+    assert [audit.record_id for audit in audits] == ["r2"]
+
+
 def test_resolve_conflicting_mrns_same_name_dob():
     p1 = PatientDemographics(
         patient_id="id-a", mrn="MRN001", name="Jane Doe",

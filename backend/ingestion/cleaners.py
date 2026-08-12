@@ -46,7 +46,7 @@ def deduplicate_records(
 
     for record in records:
         key = (
-            record.patient_id,
+            record.mrn or record.patient_id,
             record.date,
             text_hash(record.title, record.text),
         )

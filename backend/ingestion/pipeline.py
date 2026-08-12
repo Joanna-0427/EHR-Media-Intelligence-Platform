@@ -76,6 +76,7 @@ def _clean_record(
         return ClinicalRecord(
             record_id=str(row.get("record_id") or "").strip(),
             patient_id=patient_id,
+            mrn=mrn,
             resource_kind=map_resource_kind(row.get("type")),
             date=date,
             title=str(row.get("title") or "").strip(),
@@ -115,9 +116,15 @@ def run_ingestion(
         for audit in conflict_audits
         if audit.old_value and audit.new_value
     }
+    patient_mrn_map = {
+        patient.patient_id: patient.mrn for patient in patients if patient.mrn
+    }
     remapped_records = [
         record.model_copy(
-            update={"patient_id": patient_id_map.get(record.patient_id, record.patient_id)}
+            update={
+                "patient_id": patient_id_map.get(record.patient_id, record.patient_id),
+                "mrn": record.mrn or patient_mrn_map.get(record.patient_id),
+            }
         )
         for record in records
     ]
